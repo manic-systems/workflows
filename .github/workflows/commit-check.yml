@@ -1,0 +1,88 @@
+name: Commit Check
+
+on:
+  workflow_call:
+    inputs:
+      allowed-scopes:
+        description: >-
+          Scope names separated by whitespace (e.g., ci docs cargo flake).
+          Empty skips the allowlist. Every scope in a commit subject must be
+          listed when the allowlist is set.
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  commits:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # The PR merge ref includes the base and head histories, even for forks.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check commit subjects
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          ALLOWED_SCOPES: ${{ inputs.allowed-scopes }}
+        run: |
+          export LC_ALL=C
+          # Accept component paths, parenthesized scopes, and scope lists.
+          segment='\.?[a-z0-9]+([._-][a-z0-9]+)*'
+          scope="$segment(/$segment)*"
+          single="$scope(\($scope\))?"
+          list="$scope(, ?$scope)+"
+          subject_pattern="^($single|$list|\{$list\}): [^[:space:]]"
+          banned_scope='build(deps)'
+
+          read -ra allowed <<< "${ALLOWED_SCOPES//$'\n'/ }"
+          for entry in "${allowed[@]}"; do
+            if [[ $entry == "$banned_scope" ]]; then
+              printf '::error::The scope %s cannot be included in allowed-scopes.\n' "$entry"
+              exit 1
+            fi
+            if [[ ! $entry =~ ^$single$ ]]; then
+              printf '::error::Invalid entry in allowed-scopes.\n'
+              printf '  Entry: %q\n' "$entry"
+              exit 1
+            fi
+          done
+          allowed_words=" ${allowed[*]} "
+
+          # Read raw messages: git log's %s folds a multiline subject into one line.
+          git log --no-merges --format='%H%x00%B' -z "${BASE_SHA:?}..${HEAD_SHA:?}" -- | {
+            invalid=0
+            while IFS= read -r -d '' sha && IFS= read -r -d '' message; do
+              subject=${message%%$'\n'*}
+              error=
+              if [[ ! $subject =~ $subject_pattern ]]; then
+                error='must start with "scope: description"'
+              elif [[ ${subject%%:*} == "$banned_scope" ]]; then
+                error="uses banned scope '$banned_scope'; use an ecosystem-specific scope such as cargo or flake"
+              elif ((${#allowed[@]})); then
+                prefix=${subject%%:*}
+                prefix=${prefix#\{}
+                prefix=${prefix%\}}
+                IFS=', ' read -ra scopes <<< "$prefix"
+                for entry in "${scopes[@]}"; do
+                  if [[ $allowed_words != *" $entry "* ]]; then
+                    error="uses scope '$entry', which is not in allowed-scopes"
+                    break
+                  fi
+                done
+              fi
+              if [[ -n $error ]]; then
+                printf '::error::Commit %s %s.\n' "$sha" "$error"
+                printf '  Subject: %q\n' "$subject"
+                invalid=1
+              fi
+            done
+            exit "$invalid"
+          }

@@ -12,3 +12,6 @@ jobs:
   actions:
     # actionlint 1.7.12 rejects the $/ self-repository syntax zizmor prefers.
     uses: ./.github/workflows/actions-lint.yml # zizmor: ignore[self-repository]
+
+  commits:
+    uses: ./.github/workflows/commit-check.yml # zizmor: ignore[self-repository]

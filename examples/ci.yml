@@ -79,6 +79,12 @@ jobs:
   actions:
     uses: manic-systems/workflows/.github/workflows/actions-lint.yml@v2
 
+  commits:
+    uses: manic-systems/workflows/.github/workflows/commit-check.yml@v2
+    # Uncomment and adjust to enforce repository-specific scopes.
+    # with:
+    #   allowed-scopes: "ci docs cargo flake"
+
   markdown:
     uses: manic-systems/workflows/.github/workflows/deno-fmt.yml@v2
     # with:

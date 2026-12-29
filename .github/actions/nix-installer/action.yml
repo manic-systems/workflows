@@ -1,0 +1,53 @@
+name: Install Manix
+description: Install the latest stable Manix release on a hosted runner.
+inputs:
+  extra-nix-config:
+    description: Additional nix.conf settings for the runner.
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Download, verify and install Manix
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        set -euo pipefail
+        case "$RUNNER_OS-$RUNNER_ARCH" in
+          Linux-X64) system=x86_64-linux ;;
+          Linux-ARM64) system=aarch64-linux ;;
+          macOS-ARM64) system=aarch64-darwin ;;
+          *) echo "::error::Unsupported Manix runner: $RUNNER_OS-$RUNNER_ARCH"; exit 1 ;;
+        esac
+
+        asset="nix-installer-$system"
+        cd "$(mktemp -d "$RUNNER_TEMP/manix.XXXXXXXX")"
+        gh release download --repo manic-systems/manix --pattern "$asset" --pattern SHA256SUMS
+        digest=$(awk -v asset="$asset" '$2 == asset { print $1 }' SHA256SUMS)
+        if [[ ! $digest =~ ^[0-9a-f]{64}$ ]]; then
+          echo "::error::Missing or invalid SHA-256 digest for $asset"
+          exit 1
+        fi
+        printf '%s  %s\n' "$digest" "$asset" | shasum -a 256 -c -
+        chmod +x "$asset"
+        unset GH_TOKEN
+        "./$asset" install --no-confirm
+        echo /nix/var/nix/profiles/default/bin >> "$GITHUB_PATH"
+
+    - name: Configure and check Manix
+      shell: bash
+      env:
+        EXTRA_NIX_CONFIG: ${{ inputs.extra-nix-config }}
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        set -euo pipefail
+        umask 077
+        mkdir -p "$HOME/.config/nix"
+        {
+          printf '%s\n' "$EXTRA_NIX_CONFIG"
+          echo 'extra-experimental-features = nix-command flakes'
+          printf 'access-tokens = github.com=%s\n' "$GH_TOKEN"
+        } >> "$HOME/.config/nix/nix.conf"
+        nix --version
+        nix store info

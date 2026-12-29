@@ -29,7 +29,7 @@ on:
         type: number
         default: 60
       extra-nix-config:
-        description: "Additional nix.conf settings passed to install-nix-action."
+        description: "Additional nix.conf settings for Manix."
         type: string
         default: ""
       flake-check:
@@ -93,16 +93,13 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Install Nix
+      - name: Install Manix
         if: >-
           inputs.install-nix && (inputs.flake-check || inputs.setup-command != '' ||
           (inputs.rust-toolchain == '' && (inputs.test || inputs.clippy || inputs.fmt)))
-        uses: cachix/install-nix-action@bb0495a1086c46893eee56f32fd192dfe4a15bb9 # v32.0.0
+        uses: $/.github/actions/nix-installer
         with:
-          github_access_token: ${{ secrets.GITHUB_TOKEN }}
-          extra_nix_config: |
-            ${{ inputs.extra-nix-config }}
-            extra-experimental-features = nix-command flakes
+          extra-nix-config: ${{ inputs.extra-nix-config }}
 
       - name: Set up Rust
         if: inputs.rust-toolchain != '' && (inputs.test || inputs.clippy || inputs.fmt)

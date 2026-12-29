@@ -94,11 +94,9 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Install Nix
+      - name: Install Manix
         if: inputs.install-nix
-        uses: cachix/install-nix-action@bb0495a1086c46893eee56f32fd192dfe4a15bb9 # v32.0.0
-        with:
-          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+        uses: $/.github/actions/nix-installer
 
       - name: Read version
         id: read_version
@@ -343,11 +341,9 @@ jobs:
         with:
           toolchain: ${{ inputs.rust-toolchain }}
 
-      - name: Install Nix
+      - name: Install Manix
         if: inputs.install-nix
-        uses: cachix/install-nix-action@bb0495a1086c46893eee56f32fd192dfe4a15bb9 # v32.0.0
-        with:
-          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+        uses: $/.github/actions/nix-installer
 
       - name: Authenticate with crates.io
         id: auth
